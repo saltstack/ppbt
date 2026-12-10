@@ -54,8 +54,110 @@ jobs:
           path: ${{ matrix.pkg_dir }}/dist/*
           retention-days: 5
 
+  fetch-ct-sources:
+    # Download every source tarball that crosstool-ng needs (gcc,
+    # binutils, glibc, gmp, mpfr, mpc, isl, Linux kernel, expat,
+    # gettext, zlib, zstd, ...) ONCE per workflow run, then share the
+    # populated cache with all four wheel-build jobs via an upload
+    # artifact.  Previously, each of the four wheel builds re-fetched
+    # the full set independently, giving the flaky GNU mirror network
+    # four chances per release to abort the entire run with
+    # ``Bad sha512 digest for gmp-6.2.1.tar.xz`` (observed on both
+    # aarch64 jobs of release 0.2.1, within 5s of each other).
+    #
+    # The two cross-toolchain ct-ng configs pin identical component
+    # versions -- only arch-selection options differ -- so a single
+    # ``ct-ng source`` run with the x86_64-linux-gnu config populates
+    # every tarball either wheel build will later need.  ct-ng's
+    # existing config already uses ``${HOME}/src`` as its tarball
+    # cache (``CT_LOCAL_TARBALLS_DIR="${HOME}/src"`` +
+    # ``CT_SAVE_TARBALLS=y``); pre-populating that directory on each
+    # wheel-build runner makes ct-ng skip downloads entirely.
+    name: Fetch Toolchain Sources
+    runs-on: ubuntu-latest
+    container:
+      image: debian:12
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Update Apt
+        run: apt-get update
+      - name: Install OS Dependencies
+        # Same package set as the wheel-build job so the compiled
+        # ct-ng behaves identically.  Enough to compile ct-ng itself
+        # and run its source-download step; no toolchain-build-only
+        # packages are needed here.
+        run: >-
+          apt-get install -y gcc python3
+          python3-pip python3-venv flex make
+          texinfo unzip help2man gawk libtool-bin libncurses5-dev
+          bison wget rsync git
+      - name: Download and compile crosstool-ng 1.26.0
+        # Keep CT_NG_VER in sync with the ``CT_NG_VER`` constant in
+        # ``packages/cross-*/_build.py``.
+        env:
+          CT_NG_VER: "1.26.0"
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          cd build
+          wget -q "http://crosstool-ng.org/download/crosstool-ng/crosstool-ng-${CT_NG_VER}.tar.bz2"
+          tar -xjf "crosstool-ng-${CT_NG_VER}.tar.bz2"
+          cd "crosstool-ng-${CT_NG_VER}"
+          ./configure --enable-local
+          make
+      - name: Fetch toolchain sources (retried on flaky mirrors)
+        # ct-ng's own SHA512 verification correctly catches a
+        # corrupt-mirror response and removes the bad file; the next
+        # attempt almost always lands on a healthy mirror
+        # (ftpmirror.gnu.org rotates through CDN pops).  Retry up to
+        # 3 times with a 15s backoff before giving up on the release.
+        env:
+          CT_NG_VER: "1.26.0"
+          # Either cross config works -- they pin identical component
+          # versions so either run populates every tarball either
+          # wheel build will later need.
+          CT_CONFIG: packages/cross-x86_64-linux-gnu/src/ppbt_cross_x86_64_linux_gnu/_config/x86_64-linux-gnu-ct-ng.config
+        run: |
+          set -euo pipefail
+          cp "${GITHUB_WORKSPACE}/${CT_CONFIG}" "build/crosstool-ng-${CT_NG_VER}/.config"
+          cd "build/crosstool-ng-${CT_NG_VER}"
+          mkdir -p "${HOME}/src"
+          export CT_ALLOW_BUILD_AS_ROOT=y
+          export CT_ALLOW_BUILD_AS_ROOT_SURE=y
+          export CT_LOG_PROGRESS=n
+          attempt=1
+          max=3
+          while :; do
+            if ./ct-ng source; then
+              break
+            fi
+            if [ "${attempt}" -ge "${max}" ]; then
+              echo "::error::ct-ng source failed after ${max} attempts" >&2
+              exit 1
+            fi
+            echo "ct-ng source attempt ${attempt}/${max} failed; " \
+                 "retrying in 15s (likely a flaky GNU mirror)" >&2
+            attempt=$((attempt + 1))
+            sleep 15
+          done
+          echo "Cached tarballs:"
+          ls -la "${HOME}/src"
+      - name: Package source cache
+        run: |
+          set -euo pipefail
+          cd "${HOME}"
+          tar -cJf "${GITHUB_WORKSPACE}/ct-sources.tar.xz" src
+          ls -la "${GITHUB_WORKSPACE}/ct-sources.tar.xz"
+      - name: Upload source cache
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: ct-sources
+          path: ct-sources.tar.xz
+          retention-days: 1
+
   build:
     name: Build Python Wheel
+    needs: fetch-ct-sources
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +216,25 @@ jobs:
     - name: Install Python Dependencies
       run: >-
         pip install build wheel setuptools pkginfo
+
+    - name: Restore toolchain source cache
+      # Populate ``${HOME}/src`` so ct-ng (invoked via _build.py) finds
+      # every source tarball locally and skips its own download step
+      # entirely.  The cache is produced by the ``fetch-ct-sources``
+      # job above.  ct-ng's config has ``CT_LOCAL_TARBALLS_DIR=
+      # "${HOME}/src"`` + ``CT_SAVE_TARBALLS=y`` already, so no config
+      # change is needed here.
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+      with:
+        name: ct-sources
+        path: ${{ github.workspace }}
+    - name: Extract toolchain source cache
+      run: |
+        set -euo pipefail
+        mkdir -p "${HOME}"
+        tar -xJf ct-sources.tar.xz -C "${HOME}"
+        echo "Pre-populated tarball cache:"
+        ls -la "${HOME}/src" | head
 
     - name: Build Wheel
       working-directory: ${{ matrix.pkg_dir }}

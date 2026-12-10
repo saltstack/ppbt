@@ -1,0 +1,12 @@
+Fetch crosstool-ng's source tarballs (gcc, binutils, glibc, Linux
+kernel, gmp, mpfr, mpc, isl, expat, gettext, zlib, ...) once per
+workflow run in a new ``fetch-ct-sources`` job and share the
+resulting cache with all four wheel-build jobs via an upload
+artifact.  The two cross configs pin identical component versions,
+so one ``ct-ng source`` run populates everything either wheel build
+later needs; ct-ng's existing ``CT_LOCAL_TARBALLS_DIR="${HOME}/src"``
++ ``CT_SAVE_TARBALLS=y`` setup picks up the pre-populated cache
+without any change to the ppbt build code or the ct-ng config.
+Shrinks the failure surface for flaky GNU mirrors from "four
+chances per release" to "one chance per release" (with retry inside
+the single prefetch job as defense-in-depth).  Fixes gh-20.
