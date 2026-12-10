@@ -1,0 +1,7 @@
+Retry ``ct-ng source`` on failure (default 3 attempts, 15 s backoff) so
+flaky GNU mirrors serving a corrupted toolchain-companion-library
+tarball -- caught by crosstool-ng's own SHA512 verification -- do not
+abort the whole wheel build.  Observed during the 0.2.1 release
+dispatch where ``gmp-6.2.1.tar.xz`` came back with the wrong digest
+on both aarch64 wheel jobs within seconds of each other; the next
+download attempt lands on a healthy mirror.  Fixes gh-16.

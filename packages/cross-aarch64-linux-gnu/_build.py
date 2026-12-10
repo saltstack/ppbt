@@ -133,6 +133,36 @@ def runcmd(cmd, **kwargs):
     return proc
 
 
+def _ct_ng_source_with_retry(ctng, env, attempts=3, backoff_seconds=15):
+    """
+    Run ``ct-ng source`` with retries to tolerate flaky GNU mirrors.
+
+    crosstool-ng's source-download step pulls gmp, mpfr, mpc, isl,
+    expat, gettext and the rest of the toolchain companion libraries
+    from GNU and associated mirrors. Occasionally a mirror serves a
+    corrupted response -- truncated body, or an HTML error page under
+    a 200 OK -- which crosstool-ng's own SHA512 verification catches
+    and aborts the build. The next attempt almost always lands on a
+    healthy mirror (ftpmirror.gnu.org rotates through CDN pops).
+    Retry up to ``attempts`` times with a short backoff before giving
+    up.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            runcmd([str(ctng), "source"], env=env)
+            return
+        except BuildError:
+            if attempt >= attempts:
+                raise
+            print(
+                f"ct-ng source attempt {attempt}/{attempts} failed; "
+                f"retrying in {backoff_seconds}s (likely a flaky GNU mirror)",
+                file=sys.stderr,
+                flush=True,
+            )
+            time.sleep(backoff_seconds)
+
+
 def _prepare_crosstool_ng(build):
     ctngdir = build / f"crosstool-ng-{CT_NG_VER}"
     if not ctngdir.exists():
@@ -189,7 +219,7 @@ def build_toolchain():
                 env["CT_ALLOW_BUILD_AS_ROOT_SURE"] = "y"
             if CICD:
                 env["CT_LOG_PROGRESS"] = "n"
-            runcmd([str(ctng), "source"], env=env)
+            _ct_ng_source_with_retry(ctng, env)
             runcmd([str(ctng), "build"], env=env)
 
         shutil.copy(patchelf, archdir / "bin" / "patchelf")
