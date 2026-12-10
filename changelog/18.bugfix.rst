@@ -1,9 +1,0 @@
-Resync ``ppbt-cross-x86_64-linux-gnu`` and ``ppbt-cross-aarch64-linux-gnu``
-to version ``0.2.1`` so the cross wheels actually land on PyPI alongside
-the base ``ppbt`` 0.2.1 release.  The previous release (#14) only bumped
-the base ``__version__``; the cross packages still said ``0.2.0`` so PyPI
-rejected the new 0.2.0 wheel bits as duplicates and the cross packages
-silently stayed at the old patchelf 0.18.0.  Adds a
-``check-version-sync`` pre-commit hook that reads the three
-authoritative ``__version__`` files (base + both cross) and fails if
-any strings diverge, so this cannot recur.  Fixes gh-18.
