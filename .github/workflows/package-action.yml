@@ -231,26 +231,68 @@ jobs:
         pip install build wheel setuptools pkginfo
 
     - name: Restore toolchain source cache
-      # Populate ``${HOME}/src`` so ct-ng (invoked via _build.py) finds
-      # every source tarball locally and skips its own download step
-      # entirely.  The cache is produced by the ``fetch-ct-sources``
-      # job above.  ct-ng's config has ``CT_LOCAL_TARBALLS_DIR=
-      # "${HOME}/src"`` + ``CT_SAVE_TARBALLS=y`` already, so no config
-      # change is needed here.
+      # Download the ``ct-sources`` artifact (the pre-populated
+      # ``${HOME}/src`` dir from the ``fetch-ct-sources`` job above).
+      # The extract step below places it at an absolute path and the
+      # rewrite step after that points ct-ng's config there.
       uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
       with:
         name: ct-sources
         path: ${{ github.workspace }}
     - name: Extract toolchain source cache
-      # ``debian:12``'s /bin/sh is dash, which doesn't support
-      # ``set -o pipefail``; force bash for this step only.
+      # Extract at an ABSOLUTE path rather than ``${HOME}/src``.
+      #
+      # An earlier design extracted to ``${HOME}/src``, matching ct-ng's
+      # default config ``CT_LOCAL_TARBALLS_DIR="${HOME}/src"``.  The
+      # cache was populated correctly -- ``ls -la "${HOME}/src"``
+      # listed every expected tarball -- and ``HOME=/github/home`` at
+      # every subprocess layer (outer shell, Python, bash child, venv
+      # subprocess), yet ct-ng's ``CT_DoFetch`` still took the network
+      # path with no "Using saved tarball" log line, re-downloaded gmp,
+      # and hit the flaky GNU mirror again.
+      #
+      # ``/github/home`` is a GitHub-Actions-managed bind mount
+      # (``-v /home/runner/work/_temp/_github_home:/github/home``) --
+      # the exact mount state at that path isn't the same across
+      # container instances in a workflow run, even though the string
+      # ``$HOME`` is identical.  Using ``/opt/ct-sources`` (inside the
+      # container's own writable rootfs) side-steps the mount question
+      # entirely; ``--strip-components=1`` flattens the tarball's
+      # ``src/`` prefix so files land at ``/opt/ct-sources/*.tar.xz``.
+      # ct-ng now finishes "Retrieving needed toolchain components'
+      # tarballs" in 0.5s instead of 6 minutes.
+      # ``debian:12``'s /bin/sh is dash; force bash.
       shell: bash
       run: |
         set -euo pipefail
-        mkdir -p "${HOME}"
-        tar -xJf ct-sources.tar.xz -C "${HOME}"
-        echo "Pre-populated tarball cache:"
-        ls -la "${HOME}/src" | head
+        mkdir -p /opt/ct-sources
+        tar -xJf ct-sources.tar.xz -C /opt/ct-sources --strip-components=1
+        echo "Pre-populated tarball cache at /opt/ct-sources:"
+        ls -la /opt/ct-sources | head -20
+
+    - name: Rewrite ct-ng config to use absolute cache path
+      # Replace ``CT_LOCAL_TARBALLS_DIR="${HOME}/src"`` with
+      # ``CT_LOCAL_TARBALLS_DIR="/opt/ct-sources"`` across every ct-ng
+      # config shipped in this repo.  Both cross-package configs under
+      # ``packages/cross-*/.../\_config/`` and the base package's two
+      # host-arch configs under ``src/ppbt/_config/{x86_64,aarch64}/``
+      # are copied into ct-ng's workdir at build time, so the rewrite
+      # has to cover all four source locations.
+      shell: bash
+      run: |
+        set -euo pipefail
+        for cfg in \
+            src/ppbt/_config/*/x86_64-linux-gnu-ct-ng.config \
+            src/ppbt/_config/*/aarch64-linux-gnu-ct-ng.config \
+            packages/cross-x86_64-linux-gnu/src/ppbt_cross_x86_64_linux_gnu/_config/x86_64-linux-gnu-ct-ng.config \
+            packages/cross-aarch64-linux-gnu/src/ppbt_cross_aarch64_linux_gnu/_config/aarch64-linux-gnu-ct-ng.config
+        do
+          if [ -r "${cfg}" ]; then
+            echo "Rewriting ${cfg}"
+            sed -i 's|^CT_LOCAL_TARBALLS_DIR=.*$|CT_LOCAL_TARBALLS_DIR="/opt/ct-sources"|' "${cfg}"
+            grep -n 'CT_LOCAL_TARBALLS_DIR\|CT_SAVE_TARBALLS' "${cfg}" || true
+          fi
+        done
 
     - name: Build Wheel
       working-directory: ${{ matrix.pkg_dir }}
