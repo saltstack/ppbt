@@ -54,7 +54,7 @@ CT_NG_VER = "1.26.0"
 CT_URL = "http://crosstool-ng.org/download/crosstool-ng/crosstool-ng-{version}.tar.bz2"
 CT_GIT_REPO = "https://github.com/crosstool-ng/crosstool-ng.git"
 CICD = "CI" in os.environ
-PATCHELF_VERSION = "0.18.0"
+PATCHELF_VERSION = "0.19.3"
 PATCHELF_SOURCE = (
     f"https://github.com/NixOS/patchelf/releases/download/"
     f"{PATCHELF_VERSION}/patchelf-{PATCHELF_VERSION}.tar.gz"

@@ -1,0 +1,10 @@
+Upgrade bundled ``patchelf`` from 0.18.0 to 0.19.3.  patchelf 0.18.0
+has a bug (fixed upstream in 0.19.2 via NixOS/patchelf PR #672) where
+``--set-rpath`` on an ELF with a large symbol table and a writable
+``.dynamic`` appends a new ``PT_LOAD`` segment whose virtual address
+does not satisfy ``(VirtAddr - Offset) % Align == 0``; glibc 2.34+
+(Rocky Linux 9, Photon OS 4, Amazon Linux 2, etc.) rejects such ELFs
+at load time with ``ELF load command address/offset not properly
+aligned``.  pyzmq's ``_zmq.so`` (bundled libzmq + libsodium, writable
+``.dynamic`` from CPython 3.14's sysconfig ``-Wl,-z,relro``) was the
+trigger discovered downstream in relenv.  Fixes gh-13.
