@@ -91,11 +91,18 @@ jobs:
           python3-pip python3-venv flex make
           texinfo unzip help2man gawk libtool-bin libncurses5-dev
           bison wget rsync git
-      - name: Download and compile crosstool-ng 1.26.0
-        # Keep CT_NG_VER in sync with the ``CT_NG_VER`` constant in
-        # ``packages/cross-*/_build.py``.
+      - name: Read crosstool-ng version
+        # Single source of truth lives in ``CT_NG_VERSION`` at the repo
+        # root; ``packages/cross-*/_build.py`` read the same file so the
+        # prefetch job and the wheel builds never drift.
+        id: ct-ng-version
+        run: |
+          set -euo pipefail
+          version=$(cat CT_NG_VERSION)
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: Download and compile crosstool-ng
         env:
-          CT_NG_VER: "1.26.0"
+          CT_NG_VER: ${{ steps.ct-ng-version.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p build
@@ -112,7 +119,7 @@ jobs:
         # (ftpmirror.gnu.org rotates through CDN pops).  Retry up to
         # 3 times with a 15s backoff before giving up on the release.
         env:
-          CT_NG_VER: "1.26.0"
+          CT_NG_VER: ${{ steps.ct-ng-version.outputs.version }}
           # Either cross config works -- they pin identical component
           # versions so either run populates every tarball either
           # wheel build will later need.
