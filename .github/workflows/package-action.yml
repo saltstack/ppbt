@@ -77,6 +77,12 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: debian:12
+    defaults:
+      run:
+        # ``debian:12``'s /bin/sh is dash, which doesn't support
+        # ``set -o pipefail``.  Steps below rely on it, so force bash
+        # job-wide.
+        shell: bash
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Update Apt
@@ -236,6 +242,9 @@ jobs:
         name: ct-sources
         path: ${{ github.workspace }}
     - name: Extract toolchain source cache
+      # ``debian:12``'s /bin/sh is dash, which doesn't support
+      # ``set -o pipefail``; force bash for this step only.
+      shell: bash
       run: |
         set -euo pipefail
         mkdir -p "${HOME}"
