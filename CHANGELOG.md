@@ -1,3 +1,34 @@
+0.2.2
+=====
+- Resync ``ppbt-cross-x86_64-linux-gnu`` and
+  ``ppbt-cross-aarch64-linux-gnu`` so their wheels publish at the
+  same version as the base ``ppbt`` wheel.  The 0.2.1 release only
+  bumped the base ``__version__``; the cross packages still said
+  ``0.2.0`` so PyPI's ``skip-existing`` silently rejected the new
+  0.2.0-named cross wheels (which actually contained patchelf
+  0.19.3) as duplicates.  Net: 0.2.1 landed on PyPI with the base
+  package fixed but both cross packages stale.  Add a
+  ``check-version-sync`` pre-commit hook that reads the three
+  authoritative ``__version__`` files and fails if any strings
+  diverge, so the same release accident cannot recur.
+- Fetch crosstool-ng's source tarballs (gcc, binutils, glibc, Linux
+  kernel, gmp, mpfr, mpc, isl, expat, gettext, zlib, ...) once per
+  workflow run in a new ``fetch-ct-sources`` job and share the
+  resulting cache with all four wheel-build jobs via an upload
+  artifact.  The two cross configs pin identical component
+  versions, so one ``ct-ng source`` run populates everything either
+  wheel build later needs; ct-ng's existing
+  ``CT_LOCAL_TARBALLS_DIR="${HOME}/src"`` + ``CT_SAVE_TARBALLS=y``
+  setup picks up the pre-populated cache without any ppbt or ct-ng
+  config changes.  Shrinks the failure surface for flaky GNU mirrors
+  from "four chances per release" to "one chance per release" (with
+  retry inside the single prefetch job as defense-in-depth).
+- Centralize the crosstool-ng version in a single ``CT_NG_VERSION``
+  text file at the repo root; both ``packages/cross-*/_build.py``
+  and the release workflow's ``fetch-ct-sources`` job read from it
+  instead of hardcoding ``1.26.0`` in four places.
+
+
 0.2.1
 =====
 - Bump bundled ``patchelf`` from 0.18.0 to 0.19.3.  patchelf 0.18.0
