@@ -50,7 +50,14 @@ __all__ = (
 
 TRIPLET = "aarch64-linux-gnu"
 PKG_MODULE = "ppbt_cross_aarch64_linux_gnu"
-CT_NG_VER = "1.26.0"
+# Single source of truth for the crosstool-ng version; also consumed by
+# the ``fetch-ct-sources`` CI job (packages the toolchain sources once
+# and shares them with the wheel builds).
+CT_NG_VER = (
+    (pathlib.Path(__file__).resolve().parent.parent.parent / "CT_NG_VERSION")
+    .read_text()
+    .strip()
+)
 CT_URL = "http://crosstool-ng.org/download/crosstool-ng/crosstool-ng-{version}.tar.bz2"
 CT_GIT_REPO = "https://github.com/crosstool-ng/crosstool-ng.git"
 CICD = "CI" in os.environ
