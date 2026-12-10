@@ -21,6 +21,18 @@ repos:
         exclude: setup\.py
         entry: python .pre-commit-hooks/copyright_headers.py
         language: system
+
+  - repo: local
+    hooks:
+      - id: check-version-sync
+        name: Check ppbt / ppbt-cross-* __version__ strings match
+        # Trigger on any edit to one of the version-source files, or to
+        # the hook itself.  Hook reads all three authoritative files
+        # and fails if any strings diverge.
+        files: ^(src/ppbt/common\.py|packages/cross-[^/]+/src/[^/]+/__init__\.py|\.pre-commit-hooks/check_version_sync\.py)$
+        pass_filenames: false
+        entry: python .pre-commit-hooks/check_version_sync.py
+        language: system
   # <---- Local Hooks ------------------------------------------------------------------------------------------------
 
   - repo: https://github.com/timothycrosley/isort

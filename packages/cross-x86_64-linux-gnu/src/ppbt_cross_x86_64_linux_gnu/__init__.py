@@ -10,7 +10,7 @@ This package ships a crosstool-ng-built GCC targeting
 """
 import pathlib
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 TRIPLET = "x86_64-linux-gnu"
 TOOLCHAIN_ROOT = pathlib.Path(__file__).parent / "_toolchain"

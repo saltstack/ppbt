@@ -10,7 +10,7 @@ the ``ppbt.toolchains`` entry point.
 """
 import pathlib
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 TRIPLET = "aarch64-linux-gnu"
 TOOLCHAIN_ROOT = pathlib.Path(__file__).parent / "_toolchain"
