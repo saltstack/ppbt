@@ -1,3 +1,20 @@
+0.2.3
+=====
+- Centralize the bundled ``patchelf`` version in a single
+  ``PATCHELF_VERSION`` text file at the repo root; all three build
+  backends (base ``ppbt``, ``ppbt-cross-x86_64-linux-gnu``,
+  ``ppbt-cross-aarch64-linux-gnu``) read from it instead of each
+  carrying its own hardcoded copy.  Fixes the 0.2.2 base-``ppbt``
+  wheel, which inherited a stale ``PATCHELF_VERSION = "0.18.0"`` in
+  the repo-root ``_build.py`` that was never bumped alongside the
+  cross packages -- so 0.2.1 and 0.2.2 base wheels on PyPI silently
+  shipped the OLD patchelf 0.18.0 with the ``ELF load command
+  address/offset not properly aligned`` bug this release series was
+  supposed to fix.  Also centralizes ``CT_NG_VER`` in the base
+  ``_build.py`` (it was still hardcoded ``"1.26.0"`` after 0.2.2's
+  cross-package centralization).
+
+
 0.2.2
 =====
 - Resync ``ppbt-cross-x86_64-linux-gnu`` and

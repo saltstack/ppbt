@@ -37,11 +37,16 @@ get_requires_for_build_sdist = _st_build_meta.get_requires_for_build_sdist
 get_requires_for_build_wheel = _st_build_meta.get_requires_for_build_wheel
 prepare_metadata_for_build_wheel = _st_build_meta.prepare_metadata_for_build_wheel
 
-CT_NG_VER = "1.26.0"
+# Single source of truth for the crosstool-ng and patchelf versions.
+# Lives at the repo root so this file, the two cross-package build
+# backends in ``packages/cross-*/_build.py``, and the
+# ``fetch-ct-sources`` CI job all read the same values.
+_REPO_ROOT = pathlib.Path(__file__).resolve().parent
+CT_NG_VER = (_REPO_ROOT / "CT_NG_VERSION").read_text().strip()
 CT_URL = "http://crosstool-ng.org/download/crosstool-ng/crosstool-ng-{version}.tar.bz2"
 CT_GIT_REPO = "https://github.com/crosstool-ng/crosstool-ng.git"
 CICD = "CI" in os.environ
-PATCHELF_VERSION = "0.18.0"
+PATCHELF_VERSION = (_REPO_ROOT / "PATCHELF_VERSION").read_text().strip()
 PATCHELF_SOURCE = (
     f"https://github.com/NixOS/patchelf/releases/download/"
     f"{PATCHELF_VERSION}/patchelf-{PATCHELF_VERSION}.tar.gz"
